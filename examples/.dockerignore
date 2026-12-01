@@ -1,0 +1,9 @@
+.git
+.env
+node_modules
+coverage
+Dockerfile
+.dockerignore
+**/*.test.js
+LICENCE
+README.md

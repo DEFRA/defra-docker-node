@@ -27,6 +27,7 @@ FROM defradigital/node:$PARENT_VERSION AS production
 ENV TZ="Europe/London"
 
 ARG PORT
+ENV PORT=${PORT}
 EXPOSE ${PORT}
 
 # Switch to root temporarily to install production dependencies and lock down file permissions.
