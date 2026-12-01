@@ -1,5 +1,5 @@
 # Set default values for build arguments
-ARG DEFRA_VERSION=3.2.9
+ARG DEFRA_VERSION=3.2.10
 ARG BASE_VERSION=26.13.1-alpine3.24
 ARG NPM_VERSION=12.2.3
 
@@ -24,7 +24,11 @@ ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/internal-ca.crt
 # zlib is pinned above the base image's bundled 1.3.2-r1 to pick up the fix for
 # CVE-2026-4738 (fixed in 1.4-r0). Remove once the base image itself bundles a
 # fixed version.
-RUN apk add --no-cache tini ca-certificates 'zlib>=1.4' \
+#
+# libcrypto3 and libssl3 are pinned above the base image's bundled 3.5.9-r0 to pick up
+# the fixes for CVE-2026-95692, CVE-2026-107496, CVE-2026-95691, CVE-2026-88823 and
+# CVE-2026-88822 (fixed in 3.5.9-r1). Remove once the base image bundles a fixed version.
+RUN apk add --no-cache tini ca-certificates 'zlib>=1.4' 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' \
     && npm install -g --ignore-scripts --prefix=/usr/local "npm@${NPM_VERSION}" \
     && npm cache clean --force
 
