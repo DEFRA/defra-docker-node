@@ -1,6 +1,6 @@
 # Set default values for build arguments
-ARG DEFRA_VERSION=3.2.10
-ARG BASE_VERSION=26.13.1-alpine3.24
+ARG DEFRA_VERSION=3.2.11
+ARG BASE_VERSION=26.14.0-alpine3.24
 ARG NPM_VERSION=12.2.3
 
 FROM node:$BASE_VERSION AS production
