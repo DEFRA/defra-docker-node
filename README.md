@@ -20,14 +20,107 @@ The following table lists the versions of node available, and the parent Node.js
 
 Two parent images are created for each version:
 
-- defra-node
-- defra-node-development
+- `defradigital/node`
+- `defradigital/node-development`
 
 It is recommended that services use [multi-stage builds](https://docs.docker.com/develop/develop-images/multistage-build) to produce production and development images, each extending the appropriate parent, from a single Dockerfile.
 
 ### Example file
 
 [`examples/Dockerfile`](https://github.com/DEFRA/defra-docker-node/tree/main/examples) shows how the parent images can be extended for a Node service, with `development` and `production` targets. There's no separate stage for running tests — run `npm test` directly, on the host or in CI, against the same source tree used by the `development` stage. If your service has no build step, delete the `RUN npm run build` lines and copy from the `development` stage directly in the production stage instead of from `production-build`.
+
+## Building a service on these images
+
+### Multi-stage builds
+
+A production image does not need dev dependencies, test files or a watch command, whereas a development image does. Use one Dockerfile with a stage for each, so each can be targeted for its purpose:
+
+- `development` extends `defradigital/node-development`. It installs dev dependencies, copies the source and runs with hot reload.
+- `production` extends `defradigital/node`. It is the lean deployable artifact: production dependencies only, read-only application files, run as the non-root `node` user.
+
+The [example Dockerfile](examples/Dockerfile) shows both. Points to note:
+
+- **Use the same parent version for both stages**, set once with `ARG PARENT_VERSION`. The tag format is described under [Versioning](#versioning).
+- **Use `npm ci`, not `npm install`.** `npm ci` installs exactly what is in `package-lock.json`, giving reproducible builds. Use `npm ci --omit=dev` in the production stage to exclude dev dependencies.
+- **Set `ENV TZ`** so container timestamps match the expected timezone.
+
+### Pin the base image version
+
+- **Pin the base image version.** Never depend on `latest`. An unpinned tag makes builds non-reproducible and can pull in changes you did not ask for.
+- **Let a bot do the chasing.** Enable Dependabot for the `docker` ecosystem. Version bumps then arrive as pull requests and your test suite decides whether they are safe. Nobody should be watching this repository by hand.
+- **Watch out for `ARG` in `FROM`.** Dependabot reads the tag literally, so `FROM defradigital/node:${PARENT_VERSION}` is invisible to it and will never be updated. If you use Dependabot, write the version out in each `FROM` line instead. The small duplication across stages is worth it. (The example in this repository uses `ARG PARENT_VERSION` because this repository's own [auto-update](#automated-version-updates) workflow bumps it.)
+
+### Run as a non-root user
+
+Containers must run as a non-root user. The images provide a `node` user. Switch to it with `USER node` before the container's `CMD` runs so the process has the least privilege it needs. Both parent images already default to `USER node`, so you only need to switch back after any step that temporarily uses `USER root`.
+
+### File ownership and write permissions
+
+Security scanners such as SonarQube flag application files that the running user can write to (see [SonarSource rule S6504](https://rules.sonarsource.com/docker/type/Security%20Hotspot/RSPEC-6504/)). A running process should not be able to modify its own application code, as this reduces the impact of a compromised process.
+
+`COPY --chown=node:node` makes the running `node` user the owner, which grants write access. `COPY` also preserves the source file permissions, so changing ownership alone does not reliably remove write access. To guarantee read-only application files in the **production** stage:
+
+1. Copy files as `root` with `COPY --chown=root:root`.
+2. Explicitly remove write permissions with `RUN chmod -R a-w /home/node`.
+3. Switch to the non-root user with `USER node`.
+
+Because the `node` user neither owns the files nor has write permission, the application code is read-only at runtime. This is preferable to `chmod 755`, which still leaves the owner able to write.
+
+```dockerfile
+COPY --from=production-build --chown=root:root /home/node/src/ ./src/
+RUN npm ci --omit=dev
+RUN chmod -R a-w /home/node
+USER node
+```
+
+> **Apply read-only ownership to the production stage only.** In the `development` stage keep `COPY --chown=node:node` and do **not** run `chmod -R a-w`. Watch mode, tests and coverage reports all need to write to the container filesystem, so a read-only development image breaks the inner loop. Scanners may flag the development stage for the missing `chmod`; that is acceptable for a local-only image.
+
+> **Some processes legitimately need to write at runtime.** A service might write to a mounted `tmp` directory or a cache such as `node_modules/.cache`. Where this is required, define and secure those specific writable locations (for example a dedicated mounted volume) rather than making the whole application tree writable. Consider whether your service has this need before applying blanket read-only permissions.
+
+### .dockerignore
+
+A `.dockerignore` file is a security control as well as an optimisation. It stops local files such as `.env` and `.git` being copied into an image, and keeps images small. Every service should have one. As a minimum it should exclude `.git`, `.env`, `node_modules` and test files. Also list `.env` in `.gitignore` and commit a `.env.example` instead.
+
+An [example `.dockerignore`](examples/.dockerignore) is provided alongside the example Dockerfile.
+
+### Bind mount source for reload
+
+Where the application runs in a container during development, mount the source you want watched so changes are picked up without a rebuild:
+
+```yaml
+volumes:
+  - ./src:/home/node/src
+```
+
+The Defra base images set `WORKDIR /home/node`, so application source lives at `/home/node/src` and dependencies at `/home/node/node_modules`. Because the mount targets `/home/node/src` only, the image's `node_modules` is never shadowed. If your service uses a different working directory, adjust the mount target to match your Dockerfile.
+
+Bind only what needs watching. Do not bind `node_modules`, because the host and the image can hold different platform binaries, and there is no value in binding files such as a `README`. A rebuild is still needed when dependencies change.
+
+### Debugging in VS Code
+
+Where the application runs on the host, debug it directly with a normal launch configuration. Where you need to debug a process running inside a container, use an attach configuration. Commit it to `.vscode/launch.json` so it works from a clean clone.
+
+The container must run the app with the inspector enabled and bound to all interfaces (`node --inspect=0.0.0.0`) on the debug port exposed in the Compose file (the example Dockerfile exposes `9229`). Bound to `127.0.0.1`, it will not accept a connection from the host.
+
+```json
+{
+  "name": "Docker: Attach",
+  "type": "node",
+  "request": "attach",
+  "restart": true,
+  "port": 9229,
+  "localRoot": "${workspaceFolder}",
+  "remoteRoot": "/home/node",
+  "skipFiles": [
+    "<node_internals>/**",
+    "**/node_modules/**"
+  ]
+}
+```
+
+`restart: true` reattaches the debugger when watch mode restarts the app. `localRoot` and `remoteRoot` map a breakpoint in the editor to a line inside the container; get them wrong and breakpoints silently never bind.
+
+When running several services together, give each a unique host debug port (for example 9229, 9230, 9231) mapped to the container's inspector port, so you can attach to more than one at a time.
 
 ## Supported Node.js versions
 
@@ -109,7 +202,7 @@ The automation relies on a few repository settings:
 
 To build the images locally, run:
 ```
-docker build . --no-cache --target <target> .
+docker build --no-cache --target <target> .
 ```
 (where `<target>` is either `development` or `production`).
 

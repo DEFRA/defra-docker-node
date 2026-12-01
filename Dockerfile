@@ -1,5 +1,5 @@
 # Set default values for build arguments
-ARG DEFRA_VERSION=3.2.11
+ARG DEFRA_VERSION=3.2.12
 ARG BASE_VERSION=26.14.0-alpine3.24
 ARG NPM_VERSION=12.2.3
 

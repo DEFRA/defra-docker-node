@@ -1,4 +1,4 @@
-ARG PARENT_VERSION=3.2.11-node26.14.0
+ARG PARENT_VERSION=3.2.12-node26.14.0
 ARG PORT=3000
 
 FROM defradigital/node-development:$PARENT_VERSION AS development
@@ -27,6 +27,7 @@ FROM defradigital/node:$PARENT_VERSION AS production
 ENV TZ="Europe/London"
 
 ARG PORT
+ENV PORT=${PORT}
 EXPOSE ${PORT}
 
 # Switch to root temporarily to install production dependencies and lock down file permissions.
