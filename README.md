@@ -14,9 +14,9 @@ The following table lists the versions of node available, and the parent Node.js
 
 | Node version  | Parent image       |
 | ------------- | -----------------  |
-| 22.23.5       | 22.23.5-alpine3.24 |
-| 24.23.0       | 24.23.0-alpine3.24 |
-| 26.14.0       | 26.14.0-alpine3.24 |
+| 22.24.0       | 22.24.0-alpine3.24 |
+| 24.24.0       | 24.24.0-alpine3.24 |
+| 26.15.0       | 26.15.0-alpine3.24 |
 
 Two parent images are created for each version:
 
