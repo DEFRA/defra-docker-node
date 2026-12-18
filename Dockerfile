@@ -30,7 +30,7 @@ ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/internal-ca.crt
 # CVE-2026-88822 (fixed in 3.5.9-r1). Remove once the base image bundles a fixed version.
 # Add pinned versions for busybox and ssl_client for CVE-2026-124747, CVE-2026-38755 and 
 # CVE-2026-38753
-RUN apk add --no-cache 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' ca-certificates \ 
+RUN apk add --no-cache 'busybox-binsh>=1.37.0-r32' 'busybox>=1.37.0-r32' ca-certificates \ 
    'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' 'ssl_client>=1.37.0-r32' tini 'zlib>=1.4' \  
     && npm install -g --ignore-scripts --prefix=/usr/local "npm@${NPM_VERSION}" \
     && npm cache clean --force
