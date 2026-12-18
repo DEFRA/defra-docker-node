@@ -28,7 +28,9 @@ ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/internal-ca.crt
 # libcrypto3 and libssl3 are pinned above the base image's bundled 3.5.9-r0 to pick up
 # the fixes for CVE-2026-95692, CVE-2026-107496, CVE-2026-95691, CVE-2026-88823 and
 # CVE-2026-88822 (fixed in 3.5.9-r1). Remove once the base image bundles a fixed version.
-RUN apk add --no-cache ca-certificates 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' tini 'zlib>=1.4' \
+# Add pinned versions for busybox and ssl_client for CVE-2026-124747, CVE-2026-38755 and 
+# CVE-2026-38753
+RUN apk add --no-cache ca-certificates 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1' tini 'zlib>=1.4' 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32' \  
     && npm install -g --ignore-scripts --prefix=/usr/local "npm@${NPM_VERSION}" \
     && npm cache clean --force
 
